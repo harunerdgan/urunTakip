@@ -6,6 +6,16 @@ using Telegram.Bot;
 
 
 Console.WriteLine("YENI_SURUM_CALISTI");
+try
+{
+    await botClient.SendMessage(chatId, mesaj, parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+    Console.WriteLine("[OK] Telegram mesajı gönderildi.");
+}
+catch (Exception tgEx)
+{
+    Console.WriteLine($"[TG_HATA] {tgEx}");
+    throw;
+}
 
 
 // 1. Ayarlar (GitHub Secrets / Ortam Değişkenleri, yerel test için fallback)
