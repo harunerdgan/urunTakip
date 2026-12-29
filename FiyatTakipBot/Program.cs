@@ -1,89 +1,107 @@
-﻿using HtmlAgilityPack;
+using HtmlAgilityPack;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Telegram.Bot;
 
-// 1. Ayarlar
-string botToken = "9183856542:AAFZiztZk2jGMu4J-YcppjSpTguyphoisPE";
-long chatId = 5370213013; // Kendi Chat ID'n
+// 1. Ayarlar (GitHub Secrets / Ortam Değişkenleri, yerel test için fallback)
+string botToken = Environment.GetEnvironmentVariable("BOT_TOKEN")
+    ?? "9183856542:AAFZiztZk2jGMu4J-YcppjSpTguyphoisPE";
+
+string? chatIdEnv = Environment.GetEnvironmentVariable("CHAT_ID");
+long chatId = long.TryParse(chatIdEnv, out long parsedChatId)
+    ? parsedChatId
+    : 5370213013;
+
+string statePath = "fiyatlar.json";
 
 var botClient = new TelegramBotClient(botToken);
-var httpClient = new HttpClient();
-// Bazı siteler botları engellememesi için User-Agent ekliyoruz
-httpClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+httpClient.DefaultRequestHeaders.Add("User-Agent",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
 
-// 2. Takip Edilecek Ürünler Listesi
-var urunler = new List<TakipUrun>
+// 2. Varsayılan Takip Listesi (fiyatlar.json yoksa kullanılır)
+var varsayilanUrunler = new List<TakipUrun>
 {
-    new TakipUrun
+    new()
     {
-        Ad = "Örnek Ürün",
+        Ad = "Samsung Odyssey G4 25\" 240Hz",
         Url = "https://www.akakce.com/monitor/en-ucuz-samsung-odyssey-g4-ls25bg400euxuf-25-1ms-240hz-fhd-hdr10-ips-g-sync-gaming-fiyati,2115942778.html",
-        XPath = @"//*[@id=""pd_v8""]/astro-island/div/span[1]/span", // Fiyatın bulunduğu HTML elementinin XPath'i
+        XPath = @"//*[@id=""pd_v8""]/astro-island/div/span[1]/span",
         HedefFiyat = 6000.00m
     }
 };
 
-Console.WriteLine("Fiyat takip botu başlatıldı...");
-await botClient.SendMessage(chatId, "🤖 Fiyat takip botu çalışmaya başladı!");
-
-// 3. Sürekli Kontrol Döngüsü
-while (true)
+List<TakipUrun> urunler;
+if (File.Exists(statePath))
 {
-    foreach (var urun in urunler)
-    {
-        try
-        {
-            var html = await httpClient.GetStringAsync(urun.Url);
-            var doc = new HtmlDocument();
-            doc.LoadHtml(html);
-
-            var fiyatNode = doc.DocumentNode.SelectSingleNode(urun.XPath);
-            if (fiyatNode != null)
-            {
-                decimal guncelFiyat = FiyatiTemizle(fiyatNode.InnerText);
-            
-                Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {urun.Ad} - Güncel: {guncelFiyat} TL");
-
-                // İndirim kontrolü: Hedef fiyata ulaştıysa VEYA son fiyattan ucuzladıysa
-                bool indirimeGirdiMi = (guncelFiyat <= urun.HedefFiyat && urun.SonFiyat != guncelFiyat)
-                                       || (urun.SonFiyat > 0 && guncelFiyat < urun.SonFiyat);
-
-                if (indirimeGirdiMi)
-                {
-                    string mesaj = $"🚨 **İNDİRİM ALARMI!**\n\n" +
-                                   $"📦 Ürün: {urun.Ad}\n" +
-                                   $"💰 Yeni Fiyat: {guncelFiyat} TL\n" +
-                                   $"🎯 Hedef Fiyat: {urun.HedefFiyat} TL\n" +
-                                   $"🔗 [Ürüne Git]({urun.Url})";
-
-                    await botClient.SendMessage(chatId, mesaj, parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
-                }
-
-                urun.SonFiyat = guncelFiyat;
-            }
-            else
-            {
-                Console.WriteLine($"[HATA] {urun.Ad} için fiyat elementi bulunamadı. XPath'i kontrol et.");
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[HATA] {urun.Ad} kontrol edilirken sorun oluştu: {ex.Message}");
-        }
-    }
-
-    // 5 dakika bekle (300.000 ms)
-    await Task.Delay(TimeSpan.FromMinutes(5));
+    string json = await File.ReadAllTextAsync(statePath);
+    urunler = JsonSerializer.Deserialize<List<TakipUrun>>(json) ?? varsayilanUrunler;
 }
+else
+{
+    urunler = varsayilanUrunler;
+}
+
+Console.WriteLine($"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC] Tek seferlik fiyat kontrolü başladı.");
+
+// 3. Tek Seferlik Kontrol Döngüsü
+foreach (var urun in urunler)
+{
+    try
+    {
+        var html = await httpClient.GetStringAsync(urun.Url);
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+
+        var fiyatNode = doc.DocumentNode.SelectSingleNode(urun.XPath);
+        if (fiyatNode is null)
+        {
+            Console.WriteLine($"[HATA] {urun.Ad} için fiyat elementi bulunamadı. XPath'i kontrol et.");
+            continue;
+        }
+
+        decimal guncelFiyat = FiyatiTemizle(fiyatNode.InnerText);
+        Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {urun.Ad} - Güncel: {guncelFiyat} TL (Önceki: {urun.SonFiyat} TL)");
+
+        if (guncelFiyat <= 0)
+        {
+            Console.WriteLine($"[UYARI] {urun.Ad} için geçerli fiyat okunamadı, SonFiyat güncellenmedi.");
+            continue;
+        }
+
+        bool indirimeGirdiMi = (guncelFiyat <= urun.HedefFiyat && urun.SonFiyat != guncelFiyat)
+                               || (urun.SonFiyat > 0 && guncelFiyat < urun.SonFiyat);
+
+        if (indirimeGirdiMi)
+        {
+            string mesaj = $"🚨 *İNDİRİM ALARMI!*\n\n" +
+                           $"📦 Ürün: {urun.Ad}\n" +
+                           $"💰 Yeni Fiyat: {guncelFiyat} TL\n" +
+                           $"🎯 Hedef Fiyat: {urun.HedefFiyat} TL\n" +
+                           $"🔗 [Ürüne Git]({urun.Url})";
+
+            await botClient.SendMessage(chatId, mesaj, parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+        }
+
+        urun.SonFiyat = guncelFiyat;
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[HATA] {urun.Ad} kontrol edilirken sorun oluştu: {ex.Message}");
+    }
+}
+
+// 4. Güncel Durumu JSON Dosyasına Kaydet
+var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
+await File.WriteAllTextAsync(statePath, JsonSerializer.Serialize(urunler, jsonOptions));
+Console.WriteLine($"Durum {statePath} dosyasına kaydedildi.");
 
 // Metin olarak gelen fiyatı (örn: "1.249,90 TL") decimal'e çeviren yardımcı metot
 static decimal FiyatiTemizle(string rawPrice)
 {
-    // Sadece rakamları, nokta ve virgülü bırak
     string temiz = Regex.Replace(rawPrice, @"[^\d.,]", "");
 
-    // Türkiye formatı (1.249,90) için binlik ayracı noktayı kaldır, virgülü noktaya çevir
     if (temiz.Contains(',') && temiz.Contains('.'))
     {
         temiz = temiz.Replace(".", "").Replace(",", ".");
@@ -106,3 +124,4 @@ class TakipUrun
     public decimal HedefFiyat { get; set; }
     public decimal SonFiyat { get; set; } = 0;
 }
+ 
