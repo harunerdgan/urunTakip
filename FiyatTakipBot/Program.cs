@@ -6,16 +6,7 @@ using Telegram.Bot;
 
 
 Console.WriteLine("YENI_SURUM_CALISTI");
-try
-{
-    await botClient.SendMessage(chatId, mesaj, parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
-    Console.WriteLine("[OK] Telegram mesajı gönderildi.");
-}
-catch (Exception tgEx)
-{
-    Console.WriteLine($"[TG_HATA] {tgEx}");
-    throw;
-}
+
 
 
 // 1. Ayarlar (GitHub Secrets / Ortam Değişkenleri, yerel test için fallback)
@@ -87,7 +78,7 @@ foreach (var urun in urunler)
         bool indirimeGirdiMi = (guncelFiyat <= urun.HedefFiyat && urun.SonFiyat != guncelFiyat)
                                || (urun.SonFiyat > 0 && guncelFiyat < urun.SonFiyat);
 
-        if (indirimeGirdiMi)
+               if (indirimeGirdiMi)
         {
             string mesaj = $"🚨 *İNDİRİM ALARMI!*\n\n" +
                            $"📦 Ürün: {urun.Ad}\n" +
@@ -95,8 +86,18 @@ foreach (var urun in urunler)
                            $"🎯 Hedef Fiyat: {urun.HedefFiyat} TL\n" +
                            $"🔗 [Ürüne Git]({urun.Url})";
 
-            await botClient.SendMessage(chatId, mesaj, parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+            try
+            {
+                await botClient.SendMessage(chatId, mesaj, parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+                Console.WriteLine("[OK] Telegram mesajı gönderildi.");
+            }
+            catch (Exception tgEx)
+            {
+                Console.WriteLine($"[TG_HATA] {tgEx}");
+                throw;
+            }
         }
+
 
         urun.SonFiyat = guncelFiyat;
     }
