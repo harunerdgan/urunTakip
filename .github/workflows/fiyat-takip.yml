@@ -1,0 +1,37 @@
+name: Fiyat Takip Botu
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch: # GitHub arayüzünden tek tuşla test etmek için
+
+permissions:
+  contents: write
+
+jobs:
+  check-prices:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu çek
+        uses: actions/checkout@v4
+
+      - name: .NET kur
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Paketleri geri yükle ve çalıştır
+        working-directory: FiyatTakipBot
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: |
+          dotnet restore
+          dotnet run --configuration Release
+
+      - name: Güncel fiyatlar.json dosyasını kaydet
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add FiyatTakipBot/fiyatlar.json
+          git diff --staged --quiet || (git commit -m "chore: update fiyatlar.json" && git push)
