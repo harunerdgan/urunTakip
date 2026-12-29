@@ -15,11 +15,6 @@ long chatId = long.TryParse(chatIdEnv, out long parsedChatId)
     ? parsedChatId
     : 5370213013;
 
-bool sendStartMessage = string.Equals(
-    Environment.GetEnvironmentVariable("SEND_START_MESSAGE"),
-    "true",
-    StringComparison.OrdinalIgnoreCase);
-
 string statePath = "fiyatlar.json";
 
 var botClient = new TelegramBotClient(botToken);
@@ -52,21 +47,18 @@ else
 
 Console.WriteLine($"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC] Tek seferlik fiyat kontrolü başladı.");
 
-if (sendStartMessage)
-{
-    string baslangicMesaji = "🤖 *Fiyat takip botu çalışmaya başladı!*\n\n" +
-                            $"📦 Takip edilen ürün sayısı: {urunler.Count}\n" +
-                            "⏱️ Kontrol sıklığı: Her 30 dakikada bir";
+string baslangicMesaji = "🤖 *Fiyat takip botu çalışmaya başladı!*\n\n" +
+                        $"📦 Takip edilen ürün sayısı: {urunler.Count}\n" +
+                        "⏱️ Kontrol sıklığı: Her 30 dakikada bir";
 
-    try
-    {
-        await botClient.SendMessage(chatId, baslangicMesaji, parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
-        Console.WriteLine("[OK] Başlangıç mesajı gönderildi.");
-    }
-    catch (Exception tgEx)
-    {
-        Console.WriteLine($"[TG_HATA] Başlangıç mesajı gönderilemedi: {tgEx.Message}");
-    }
+try
+{
+    await botClient.SendMessage(chatId, baslangicMesaji, parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+    Console.WriteLine("[OK] Başlangıç mesajı gönderildi.");
+}
+catch (Exception tgEx)
+{
+    Console.WriteLine($"[TG_HATA] Başlangıç mesajı gönderilemedi: {tgEx.Message}");
 }
 
 // 3. Tek Seferlik Kontrol Döngüsü
