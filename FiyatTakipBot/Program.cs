@@ -4,10 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Telegram.Bot;
 
-
 Console.WriteLine("YENI_SURUM_CALISTI");
-
-
 
 // 1. Ayarlar (GitHub Secrets / Ortam Değişkenleri, yerel test için fallback)
 string botToken = Environment.GetEnvironmentVariable("BOT_TOKEN")
@@ -17,6 +14,11 @@ string? chatIdEnv = Environment.GetEnvironmentVariable("CHAT_ID");
 long chatId = long.TryParse(chatIdEnv, out long parsedChatId)
     ? parsedChatId
     : 5370213013;
+
+bool sendStartMessage = string.Equals(
+    Environment.GetEnvironmentVariable("SEND_START_MESSAGE"),
+    "true",
+    StringComparison.OrdinalIgnoreCase);
 
 string statePath = "fiyatlar.json";
 
@@ -50,6 +52,23 @@ else
 
 Console.WriteLine($"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC] Tek seferlik fiyat kontrolü başladı.");
 
+if (sendStartMessage)
+{
+    string baslangicMesaji = "🤖 *Fiyat takip botu çalışmaya başladı!*\n\n" +
+                            $"📦 Takip edilen ürün sayısı: {urunler.Count}\n" +
+                            "⏱️ Kontrol sıklığı: Her 30 dakikada bir";
+
+    try
+    {
+        await botClient.SendMessage(chatId, baslangicMesaji, parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+        Console.WriteLine("[OK] Başlangıç mesajı gönderildi.");
+    }
+    catch (Exception tgEx)
+    {
+        Console.WriteLine($"[TG_HATA] Başlangıç mesajı gönderilemedi: {tgEx.Message}");
+    }
+}
+
 // 3. Tek Seferlik Kontrol Döngüsü
 foreach (var urun in urunler)
 {
@@ -78,7 +97,7 @@ foreach (var urun in urunler)
         bool indirimeGirdiMi = (guncelFiyat <= urun.HedefFiyat && urun.SonFiyat != guncelFiyat)
                                || (urun.SonFiyat > 0 && guncelFiyat < urun.SonFiyat);
 
-               if (indirimeGirdiMi)
+        if (indirimeGirdiMi)
         {
             string mesaj = $"🚨 *İNDİRİM ALARMI!*\n\n" +
                            $"📦 Ürün: {urun.Ad}\n" +
@@ -97,7 +116,6 @@ foreach (var urun in urunler)
                 throw;
             }
         }
-
 
         urun.SonFiyat = guncelFiyat;
     }
@@ -139,4 +157,3 @@ class TakipUrun
     public decimal HedefFiyat { get; set; }
     public decimal SonFiyat { get; set; } = 0;
 }
- 
