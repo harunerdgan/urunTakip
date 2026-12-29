@@ -4,6 +4,10 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Telegram.Bot;
 
+
+Console.WriteLine("YENI_SURUM_CALISTI");
+
+
 // 1. Ayarlar (GitHub Secrets / Ortam Değişkenleri, yerel test için fallback)
 string botToken = Environment.GetEnvironmentVariable("BOT_TOKEN")
     ?? "9183856542:AAFZiztZk2jGMu4J-YcppjSpTguyphoisPE";
